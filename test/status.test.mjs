@@ -1,0 +1,183 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import {
+  FAILURES_BEFORE_UNSURE,
+  REPUBLISH_MS,
+  fingerprint,
+  lastDays,
+  nextState,
+  nzDay,
+  nzTime,
+  readStatus,
+  renderAtom,
+  renderJson,
+  renderPage,
+  rowWords,
+  shouldPublish,
+  shownRows,
+} from '../src/status.mjs'
+
+const NOW = new Date('2026-12-08T03:00:00Z') // 4 pm Tue 8 Dec in New Zealand
+
+function answer(overrides = {}) {
+  return {
+    checked_at: '2026-12-08T02:59:00Z',
+    rows: ['app', 'saves', 'banks', 'messages', 'support'].map((row) => ({
+      row,
+      level: 'ok',
+      template: null,
+      since: null,
+      watching: false,
+      ends_at: null,
+      line: null,
+    })),
+    planned: [],
+    history: [],
+    ...overrides,
+  }
+}
+
+function withRow(row, fields) {
+  const a = answer()
+  a.rows = a.rows.map((r) => (r.row === row ? { ...r, ...fields } : r))
+  return a
+}
+
+test('reads a quiet answer', () => {
+  const s = readStatus(answer())
+  assert.equal(s.rows.length, 5)
+  assert.ok(s.rows.every((r) => r.level === 'ok'))
+})
+
+test('refuses an answer that is not what migration 185 gives', () => {
+  assert.throws(() => readStatus(null))
+  assert.throws(() => readStatus(answer({ rows: [] })))
+  assert.throws(() => readStatus(withRow('saves', { level: 'broken' })))
+  assert.throws(() => readStatus(withRow('saves', { template: 'cause' })))
+  assert.throws(() => readStatus(answer({ planned: [{ rows: ['pot'], starts_at: NOW.toISOString() }] })))
+  assert.throws(() => readStatus(answer({ history: [{ row: 'app', day: 'yesterday', level: 'slow' }] })))
+})
+
+test('keeps only what the page shows', () => {
+  const a = withRow('saves', { level: 'slow', template: 'slow', cause: 'supplier' })
+  const s = readStatus(a)
+  assert.equal(JSON.stringify(s).includes('supplier'), false)
+})
+
+test('one failed read keeps the last status; two show every row slow', () => {
+  const status = readStatus(answer())
+  const first = nextState({ failures: 0, status }, { ok: false })
+  assert.equal(first.failures, 1)
+  assert.equal(first.unsure, false)
+  const second = nextState(first, { ok: false })
+  assert.equal(second.failures, FAILURES_BEFORE_UNSURE)
+  assert.equal(second.unsure, true)
+  assert.ok(shownRows(second).every((r) => r.level === 'slow'))
+  const back = nextState(second, { ok: true, status })
+  assert.equal(back.failures, 0)
+  assert.equal(back.unsure, false)
+})
+
+test('with nothing ever read, the page is unsure', () => {
+  const s = nextState(null, { ok: false })
+  assert.equal(s.unsure, true)
+  assert.match(renderPage(s, NOW), /We can(&#39;|')t check right now/)
+})
+
+test('publishes on a change, a new failure count, or after 30 minutes', () => {
+  const status = readStatus(answer())
+  const state = nextState(null, { ok: true, status })
+  const previous = { fingerprint: fingerprint(state), updatedAt: NOW.toISOString() }
+  assert.equal(shouldPublish(null, state, NOW), true)
+  assert.equal(shouldPublish(previous, state, new Date(NOW.getTime() + 60_000)), false)
+  assert.equal(shouldPublish(previous, state, new Date(NOW.getTime() + REPUBLISH_MS)), true)
+  const failed = nextState(state, { ok: false })
+  assert.equal(shouldPublish(previous, failed, NOW), true)
+  const slow = nextState(state, { ok: true, status: readStatus(withRow('app', { level: 'slow', template: 'slow' })) })
+  assert.equal(shouldPublish(previous, slow, NOW), true)
+})
+
+test('New Zealand times', () => {
+  assert.equal(nzTime('2026-12-08T08:30:00Z'), 'Tue 8 Dec, 9:30 pm')
+  assert.equal(nzDay('2026-12-01'), 'Tue 1 Dec')
+  const days = lastDays(NOW)
+  assert.equal(days.length, 90)
+  assert.equal(days.at(-1), '2026-12-08')
+  assert.equal(days[0], '2026-09-10')
+})
+
+test('row words never name a cause', () => {
+  assert.deepEqual(rowWords({ level: 'ok', template: null }), ['Nothing to report.'])
+  const paused = rowWords({ level: 'down', template: 'paused', since: '2026-12-08T02:00:00Z' })
+  assert.match(paused[0], /No money moves/)
+  assert.match(paused[1], /^Since /)
+  const watching = rowWords({ level: 'slow', template: 'slow', watching: true, line: 'Our words.' })
+  assert.ok(watching.includes('Our words.'))
+  assert.ok(watching.some((w) => /keeping an eye/.test(w)))
+})
+
+test('the page escapes staff words and has no script', () => {
+  const status = readStatus(withRow('banks', { level: 'slow', template: 'slow', line: '<script>x</script>' }))
+  const html = renderPage(nextState(null, { ok: true, status }), NOW)
+  assert.equal(html.includes('<script'), false)
+  assert.ok(html.includes('&lt;script&gt;'))
+  assert.match(html, /Connections to banks: slow/)
+  assert.ok(html.includes("default-src 'none'"))
+})
+
+test('the summary says everything is fine, or how many parts are not', () => {
+  const quiet = renderPage(nextState(null, { ok: true, status: readStatus(answer()) }), NOW)
+  assert.match(quiet, /Everything is working normally/)
+  const a = answer()
+  a.rows[0] = { ...a.rows[0], level: 'slow', template: 'slow' }
+  a.rows[1] = { ...a.rows[1], level: 'down', template: 'paused' }
+  const two = renderPage(nextState(null, { ok: true, status: readStatus(a) }), NOW)
+  assert.match(two, /2 parts of KahaNest aren(&#39;|')t working normally/)
+  assert.match(two, /Paused/)
+})
+
+test('history lists each day with a problem, false alarms said so', () => {
+  const status = readStatus(
+    answer({
+      history: [
+        { row: 'saves', day: '2026-12-01', level: 'slow', false_alarm: true },
+        { row: 'saves', day: '2026-12-02', level: 'down', false_alarm: false },
+      ],
+    }),
+  )
+  const html = renderPage(nextState(null, { ok: true, status }), NOW)
+  assert.match(html, /Tue 1 Dec: slow, which turned out to be a false alarm/)
+  assert.match(html, /Wed 2 Dec: not working/)
+  assert.match(html, /No problems in the last 90 days/)
+})
+
+test('planned maintenance shows with its rows and line', () => {
+  const status = readStatus(
+    answer({
+      planned: [
+        {
+          rows: ['app', 'saves'],
+          starts_at: '2026-12-09T22:00:00Z',
+          ends_at: '2026-12-09T23:00:00Z',
+          line: 'Faster sign-in.',
+        },
+      ],
+    }),
+  )
+  const state = nextState(null, { ok: true, status })
+  const html = renderPage(state, NOW)
+  assert.match(html, /Thu 10 Dec, 11:00 am to 12:00 pm: Signing in and the app, Saves\./)
+  assert.match(html, /Faster sign-in\./)
+  const feed = renderAtom(state, NOW, 'https://status.kahanest.com')
+  assert.match(feed, /<title>Planned maintenance<\/title>/)
+})
+
+test('the JSON copy carries the state the next run reads back', () => {
+  const state = nextState(null, { ok: true, status: readStatus(answer()) })
+  const json = JSON.parse(renderJson(state, NOW))
+  assert.equal(json.version, 1)
+  assert.equal(json.failures, 0)
+  assert.equal(json.fingerprint, fingerprint(state))
+  assert.deepEqual(json.status, state.status)
+})
