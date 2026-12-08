@@ -3,7 +3,7 @@
 # only when something changed or the last deploy is 30 minutes old. The last published
 # status.json is the previous state, so nothing is committed on each run. Weekly, a commit of the
 # date keeps the schedule alive (GitHub stops a public repository's schedules after 60 days with
-# no activity).
+# no activity). A push here registers the schedule again.
 name: Publish status
 
 on:
