@@ -48,3 +48,10 @@ node --test test/*.test.mjs
 ## Fonts
 
 Rubik and Nunito Sans, under the SIL Open Font License (`assets/fonts/OFL-*.txt`).
+
+## Icon
+
+`assets/favicon.svg` is the status page's environment icon (the rounded square with an open Kiwi
+ring for the dot), primary while the browser is light and reverse while it is dark. It is drawn
+by `scripts/environment-icons.mjs` in kahanest/KahaNest (`faviconSvg('status', 'production')`);
+change it there and copy it here, never by hand.
