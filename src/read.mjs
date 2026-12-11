@@ -10,7 +10,9 @@ import { appendFile, copyFile, mkdir, readdir, writeFile } from 'node:fs/promise
 import { join } from 'node:path'
 
 import {
+  folderOf,
   nextState,
+  PUBLISHED_LANGUAGES,
   readStatus,
   renderAtom,
   renderJson,
@@ -76,7 +78,12 @@ async function main() {
   const publish = shouldPublish(previousJson, state, now)
   await mkdir(out, { recursive: true })
   await copyAssets(out)
-  await writeFile(join(out, 'index.html'), renderPage(state, now))
+  // English at the root; each other published language in its own folder (journey J47).
+  for (const lang of PUBLISHED_LANGUAGES) {
+    const folder = join(out, folderOf(lang))
+    await mkdir(folder, { recursive: true })
+    await writeFile(join(folder, 'index.html'), renderPage(state, now, lang))
+  }
   await writeFile(join(out, 'status.json'), renderJson(state, now))
   await writeFile(join(out, 'feed.xml'), renderAtom(state, now, SITE_URL ?? 'https://status.kahanest.com'))
   console.log(

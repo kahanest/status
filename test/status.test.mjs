@@ -9,6 +9,11 @@ import {
   nextState,
   nzDay,
   nzTime,
+  frTime,
+  LANGUAGES,
+  PUBLISHED_LANGUAGES,
+  ROWS,
+  WORDS,
   readStatus,
   renderAtom,
   renderJson,
@@ -180,4 +185,44 @@ test('the JSON copy carries the state the next run reads back', () => {
   assert.equal(json.failures, 0)
   assert.equal(json.fingerprint, fingerprint(state))
   assert.deepEqual(json.status, state.status)
+})
+
+test('French is drawn but not published until the translator has reviewed it', () => {
+  assert.deepEqual(LANGUAGES, ['en', 'fr'])
+  assert.deepEqual(PUBLISHED_LANGUAGES, ['en'])
+  const state = nextState(null, { ok: true, status: readStatus(answer()) })
+  // With English alone, the English page links to no other language.
+  const english = renderPage(state, NOW)
+  assert.equal(english.includes('hreflang'), false)
+  assert.equal(english.includes('class="languages"'), false)
+})
+
+test('the French page: its own words, French formats, staff lines marked English', () => {
+  const status = readStatus(
+    answer({
+      rows: answer().rows.map((r) =>
+        r.row === 'saves'
+          ? { ...r, level: 'down', template: 'paused', since: '2026-12-08T02:00:00Z', line: 'Our words.' }
+          : r,
+      ),
+      history: [{ row: 'saves', day: '2026-12-01', level: 'down', false_alarm: false }],
+    }),
+  )
+  const html = renderPage(nextState(null, { ok: true, status }), NOW, 'fr', ['en', 'fr'])
+  assert.match(html, /<html lang="fr">/)
+  assert.match(html, /État du service/)
+  assert.match(html, /Épargnes\u202f: en pause/)
+  assert.match(html, /<p lang="en-NZ">Our words\.<\/p>/)
+  assert.match(html, /1er déc\. : ne fonctionne pas/)
+  assert.match(html, /href="\.\.\/style\.css"/)
+  assert.match(html, /<a href="\.\.\/" hreflang="en-NZ" lang="en-NZ">English<\/a>/)
+  assert.equal(html.includes('<script'), false)
+  assert.equal(frTime('2026-12-08T08:30:00Z'), 'mar. 8 déc., 21:30')
+  assert.equal(frTime('2026-11-30T11:05:00Z'), 'mar. 1er déc., 00:05')
+  // Every fixed word the English page has, the French page has too.
+  for (const key of Object.keys(WORDS.en)) assert.ok(key in WORDS.fr, key)
+  for (const row of ROWS) assert.ok(WORDS.fr.rows[row], row)
+  // With both published, English links to French.
+  const english = renderPage(nextState(null, { ok: true, status }), NOW, 'en', ['en', 'fr'])
+  assert.match(english, /<a href="fr\/" hreflang="fr" lang="fr">Français<\/a>/)
 })

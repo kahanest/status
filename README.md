@@ -30,6 +30,15 @@ of history, never a cause, a supplier, a bank or a count of people.
 The page has no script, no cookies and nothing from another host. Light or dark follows the
 device. Times are New Zealand time.
 
+## Languages
+
+English is at `/`. The page's fixed words are kept per language in `WORDS` (`src/status.mjs`), and
+a line our team wrote is shown as written, in English, marked `lang="en-NZ"`. French (`WORDS.fr`,
+France style, `1er déc.`, 24-hour times, a narrow space before `:`) is Claude's unreviewed draft
+(journey J47 in the main repository): it is drawn and tested, but written to the site at `/fr/`
+only once `PUBLISHED_LANGUAGES` names it, after the accredited translator's review. This page has
+no test copy, so a draft never goes on it.
+
 ## Checks
 
 ```sh

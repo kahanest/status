@@ -94,6 +94,19 @@ footer {
 
 .top {
   padding-top: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+/* The page in another language, by its own name (journey J47). */
+.languages a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-text);
 }
 
 .logo {
