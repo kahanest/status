@@ -168,6 +168,22 @@ function escapeHtml(text) {
     .replaceAll("'", '&#39;')
 }
 
+/**
+ * The page's languages (docs/language-french.md in the main repository, journey J47). Every
+ * language here is drawn and tested; only those in {@link PUBLISHED_LANGUAGES} are written to the
+ * site. French is Claude's unreviewed draft (Stuart, 11 Dec 2026, F1): this page has no test
+ * copy, so it is published only once the accredited translator has reviewed it (F6).
+ */
+export const LANGUAGES = ['en', 'fr']
+
+/** The languages written to the site: English at /, each other at /<code>/. */
+export const PUBLISHED_LANGUAGES = ['en']
+
+/** The folder a language's page lives in, relative to the site's root. */
+export function folderOf(lang) {
+  return lang === 'en' ? '' : `${lang}/`
+}
+
 /** "Tue 8 Dec, 9:30 pm", in New Zealand time. */
 export function nzTime(iso) {
   const parts = new Intl.DateTimeFormat('en-NZ', {
@@ -189,14 +205,38 @@ export function nzClock(iso) {
   return nzTime(iso).split(', ')[1]
 }
 
+/** "mar. 8 déc., 21:30", in New Zealand time, French formats (F5). */
+export function frTime(iso) {
+  const parts = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: TIME_ZONE,
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(iso))
+  const get = (type) => parts.find((p) => p.type === type)?.value ?? ''
+  return `${get('weekday')} ${frDayNumber(get('day'))} ${get('month')}, ${get('hour')}:${get('minute')}`
+}
+
+/** French writes the first of the month "1er" (F5). */
+function frDayNumber(day) {
+  return day === '1' ? '1er' : day
+}
+
+/** "21:30", in New Zealand time. */
+export function frClock(iso) {
+  return frTime(iso).split(', ')[1]
+}
+
 function sameNzDay(a, b) {
   return nzToday(new Date(a)) === nzToday(new Date(b))
 }
 
-/** "Tue 8 Dec" for a YYYY-MM-DD day. */
-export function nzDay(day) {
+function dayIn(locale, day) {
   const [y, m, d] = day.split('-').map(Number)
-  return new Intl.DateTimeFormat('en-NZ', {
+  return new Intl.DateTimeFormat(locale, {
     timeZone: 'UTC',
     weekday: 'short',
     day: 'numeric',
@@ -204,6 +244,11 @@ export function nzDay(day) {
   })
     .format(new Date(Date.UTC(y, m - 1, d)))
     .replace(',', '')
+}
+
+/** "Tue 8 Dec" for a YYYY-MM-DD day. */
+export function nzDay(day) {
+  return dayIn('en-NZ', day)
 }
 
 /** Today's date in New Zealand as YYYY-MM-DD. */
@@ -221,75 +266,201 @@ export function lastDays(now) {
   return days
 }
 
-function levelWord(r) {
-  return r.template === 'paused' ? LEVEL_WORDS.paused : LEVEL_WORDS[r.level]
+// A narrow no-break space, which French puts before ? ! : ; (F5).
+const NNBSP = ' '
+
+/**
+ * The page's fixed words in each language. Our words only: never a cause, a supplier or a bank.
+ * A line staff wrote (a row's or a window's `line`) is shown as written, in English.
+ */
+export const WORDS = {
+  en: {
+    htmlLang: 'en-NZ',
+    rows: ROW_NAMES,
+    levels: LEVEL_WORDS,
+    time: nzTime,
+    clock: nzClock,
+    day: nzDay,
+    unsure: "We can't check this right now, so we're showing it as slow to be safe.",
+    slow: 'Running slowly. We are looking into it.',
+    down: 'Not working right now. We are working on it.',
+    paused: 'Paused. No money moves until they start again.',
+    maintenanceUntil: (t) => `Planned maintenance until ${t}.`,
+    maintenance: 'Planned maintenance.',
+    nothing: 'Nothing to report.',
+    watching: "It's fixed. We're keeping an eye on it for 15 minutes.",
+    since: (t) => `Since ${t}.`,
+    cantCheck: "We can't check right now",
+    cantCheckSince: (t) =>
+      `We last could at ${t}. Until we can again, we show every part as slow, to be safe.`,
+    cantCheckEver: 'Until we can, we show every part as slow, to be safe.',
+    allOk: 'Everything is working normally',
+    oneRow: (name, level) => `${name}: ${level.toLowerCase()}`,
+    manyRows: (n) => `${n} parts of KahaNest aren't working normally`,
+    window: (when, names) => `${when}: ${names.join(', ')}.`,
+    from: (t) => `From ${t}`,
+    span: (a, b) => `${a} to ${b}`,
+    daysAgo: '90 days ago',
+    today: 'Today',
+    noProblems: 'No problems in the last 90 days.',
+    dayItem: (day, level, falseAlarm) =>
+      `${day}: ${level.toLowerCase()}${falseAlarm ? ', which turned out to be a false alarm' : ''}`,
+    title: 'KahaNest service status',
+    description: 'Whether KahaNest is working normally, and planned maintenance.',
+    heading: 'Service status',
+    checked: (t) =>
+      `Last updated ${t}, New Zealand time. We check every 5 minutes and update this page as soon as anything changes.`,
+    planned: 'Planned maintenance',
+    parts: 'Each part of KahaNest',
+    hint: 'Open a part to see its last 90 days.',
+    last90: 'Last 90 days',
+    safeTitle: 'Staying safe',
+    safe: [
+      "This page never asks you to sign in, or for a code or password. If a page or message says it's our status page and asks for one, it isn't us.",
+      "Your own banks' connections are shown in the KahaNest app.",
+    ],
+    feed: 'Atom feed',
+    otherName: 'English',
+  },
+  fr: {
+    htmlLang: 'fr',
+    rows: {
+      app: 'Connexion et app',
+      saves: 'Épargnes',
+      banks: 'Connexions aux banques',
+      messages: 'Messages et notifications',
+      support: 'Aide et assistance',
+    },
+    levels: {
+      ok: 'Fonctionne normalement',
+      slow: 'Lent',
+      down: 'Ne fonctionne pas',
+      maintenance: 'Maintenance prévue',
+      paused: 'En pause',
+    },
+    time: frTime,
+    clock: frClock,
+    day: (d) => dayIn('fr-FR', d).replace(/(^|\s)1(?=\s)/, '$11er'),
+    unsure: `Nous ne pouvons pas vérifier pour le moment, alors nous l’affichons comme lent par prudence.`,
+    slow: 'Fonctionne lentement. Nous examinons le problème.',
+    down: 'Ne fonctionne pas pour le moment. Nous y travaillons.',
+    paused: 'En pause. Aucun argent ne circule jusqu’à la reprise.',
+    maintenanceUntil: (t) => `Maintenance prévue jusqu’au ${t}.`,
+    maintenance: 'Maintenance prévue.',
+    nothing: 'Rien à signaler.',
+    watching: 'C’est réparé. Nous gardons un œil dessus pendant 15 minutes.',
+    since: (t) => `Depuis le ${t}.`,
+    cantCheck: 'Nous ne pouvons pas vérifier pour le moment',
+    cantCheckSince: (t) =>
+      `Notre dernière vérification date du ${t}. D’ici la prochaine, nous affichons chaque partie comme lente, par prudence.`,
+    cantCheckEver:
+      'D’ici notre prochaine vérification, nous affichons chaque partie comme lente, par prudence.',
+    allOk: 'Tout fonctionne normalement',
+    oneRow: (name, level) => `${name}${NNBSP}: ${level.toLowerCase()}`,
+    manyRows: (n) => `${n} parties de KahaNest ne fonctionnent pas normalement`,
+    window: (when, names) => `${when}${NNBSP}: ${names.join(', ')}.`,
+    from: (t) => `À partir du ${t}`,
+    span: (a, b) => `Du ${a} au ${b}`,
+    daysAgo: 'Il y a 90 jours',
+    today: 'Aujourd’hui',
+    noProblems: 'Aucun problème ces 90 derniers jours.',
+    dayItem: (day, level, falseAlarm) =>
+      `${day}${NNBSP}: ${level.toLowerCase()}${falseAlarm ? ', une fausse alerte en fin de compte' : ''}`,
+    title: 'État du service KahaNest',
+    description: 'Si KahaNest fonctionne normalement, et les maintenances prévues.',
+    heading: 'État du service',
+    checked: (t) =>
+      `Dernière mise à jour le ${t}, heure de Nouvelle-Zélande. Nous vérifions toutes les 5 minutes et mettons cette page à jour dès que quelque chose change.`,
+    planned: 'Maintenance prévue',
+    parts: 'Chaque partie de KahaNest',
+    hint: 'Ouvrez une partie pour voir ses 90 derniers jours.',
+    last90: '90 derniers jours',
+    safeTitle: 'Rester en sécurité',
+    safe: [
+      'Cette page ne vous demande jamais de vous connecter, ni un code ou un mot de passe. Si une page ou un message se présente comme notre page d’état et vous en demande un, ce n’est pas nous.',
+      'Les connexions à vos propres banques sont indiquées dans l’app KahaNest.',
+      'Les notes de notre équipe sur un incident sont rédigées en anglais.',
+    ],
+    feed: 'Flux Atom',
+    otherName: 'Français',
+  },
+}
+
+function levelWord(r, w = WORDS.en) {
+  return r.template === 'paused' ? w.levels.paused : w.levels[r.level]
 }
 
 /** The words under a row's name: fixed, in our words, never a cause, supplier or bank. */
-export function rowWords(r) {
+export function rowWords(r, lang = 'en') {
+  const w = WORDS[lang]
   const words = []
   switch (r.template) {
     case 'unsure':
-      words.push("We can't check this right now, so we're showing it as slow to be safe.")
+      words.push(w.unsure)
       break
     case 'slow':
-      words.push('Running slowly. We are looking into it.')
+      words.push(w.slow)
       break
     case 'down':
-      words.push('Not working right now. We are working on it.')
+      words.push(w.down)
       break
     case 'paused':
-      words.push('Paused. No money moves until they start again.')
+      words.push(w.paused)
       break
     case 'maintenance':
-      words.push(
-        r.endsAt ? `Planned maintenance until ${nzTime(r.endsAt)}.` : 'Planned maintenance.',
-      )
+      words.push(r.endsAt ? w.maintenanceUntil(w.time(r.endsAt)) : w.maintenance)
       break
     default:
-      words.push('Nothing to report.')
+      words.push(w.nothing)
   }
   if (r.line) words.push(r.line)
-  if (r.watching) words.push("It's fixed. We're keeping an eye on it for 15 minutes.")
-  if (r.since && r.level !== 'ok') words.push(`Since ${nzTime(r.since)}.`)
+  if (r.watching) words.push(w.watching)
+  if (r.since && r.level !== 'ok') words.push(w.since(w.time(r.since)))
   return words
 }
 
-function summaryOf(state, rows) {
+function summaryOf(state, rows, w) {
   if (state.unsure) {
     return {
       level: 'slow',
-      title: "We can't check right now",
-      text: state.status
-        ? `We last could at ${nzTime(state.status.checkedAt)}. Until we can again, we show every part as slow, to be safe.`
-        : 'Until we can, we show every part as slow, to be safe.',
+      title: w.cantCheck,
+      text: state.status ? w.cantCheckSince(w.time(state.status.checkedAt)) : w.cantCheckEver,
     }
   }
-  const worst = rows.reduce((w, r) => (RANK[r.level] > RANK[w.level] ? r : w), rows[0])
+  const worst = rows.reduce((x, r) => (RANK[r.level] > RANK[x.level] ? r : x), rows[0])
   if (worst.level === 'ok') {
-    return { level: 'ok', title: 'Everything is working normally', text: null }
+    return { level: 'ok', title: w.allOk, text: null }
   }
   const notOk = rows.filter((r) => r.level !== 'ok').length
   return {
     level: worst.level,
-    title:
-      notOk === 1
-        ? `${ROW_NAMES[worst.row]}: ${levelWord(worst).toLowerCase()}`
-        : `${notOk} parts of KahaNest aren't working normally`,
+    title: notOk === 1 ? w.oneRow(w.rows[worst.row], levelWord(worst, w)) : w.manyRows(notOk),
     text: null,
   }
 }
 
-function windowText(w) {
-  const when = w.endsAt
-    ? `${nzTime(w.startsAt)} to ${sameNzDay(w.startsAt, w.endsAt) ? nzClock(w.endsAt) : nzTime(w.endsAt)}`
-    : `From ${nzTime(w.startsAt)}`
-  return `${when}: ${w.rows.map((r) => ROW_NAMES[r]).join(', ')}.`
+function windowText(win, w = WORDS.en) {
+  const when = win.endsAt
+    ? w.span(
+        w.time(win.startsAt),
+        sameNzDay(win.startsAt, win.endsAt) ? w.clock(win.endsAt) : w.time(win.endsAt),
+      )
+    : w.from(w.time(win.startsAt))
+  return w.window(
+    when,
+    win.rows.map((r) => w.rows[r]),
+  )
 }
 
 const MARK = `<svg class="mark" viewBox="0 0 100 74" aria-hidden="true" focusable="false"><g class="arcs"><path d="M12 31A38 38 0 0 0 88 31"/><path d="M26 31A24 24 0 0 0 74 31"/></g><circle class="dot" cx="50" cy="11" r="11"/></svg>`
 
-function dayBars(row, history, days) {
+/** A paragraph of fixed words, or of a staff line, marked as English on another language's page. */
+function para(text, w, staff = false) {
+  const lang = staff && w.htmlLang !== 'en-NZ' ? ' lang="en-NZ"' : ''
+  return `<p${lang}>${escapeHtml(text)}</p>`
+}
+
+function dayBars(row, history, days, w) {
   const byDay = new Map(history.filter((h) => h.row === row).map((h) => [h.day, h]))
   const cells = days
     .map((day) => {
@@ -303,22 +474,55 @@ function dayBars(row, history, days) {
     .reverse()
     .map((day) => {
       const h = byDay.get(day)
-      const note = h.falseAlarm ? ', which turned out to be a false alarm' : ''
-      return `<li>${escapeHtml(nzDay(day))}: ${escapeHtml(LEVEL_WORDS[h.level].toLowerCase())}${note}</li>`
+      return `<li>${escapeHtml(w.dayItem(w.day(day), w.levels[h.level], h.falseAlarm))}</li>`
     })
   return `<div class="bars" aria-hidden="true">${cells}</div>
-          <p class="bars-key" aria-hidden="true"><span>90 days ago</span><span>Today</span></p>
+          <p class="bars-key" aria-hidden="true"><span>${escapeHtml(w.daysAgo)}</span><span>${escapeHtml(w.today)}</span></p>
           ${
             listed.length === 0
-              ? '<p>No problems in the last 90 days.</p>'
+              ? `<p>${escapeHtml(w.noProblems)}</p>`
               : `<ul class="days">${listed.join('')}</ul>`
           }`
 }
 
-/** The whole page. */
-export function renderPage(state, now) {
+/** The links to the page in the other published languages, by their own names. */
+function languageLinks(lang, published) {
+  const others = published.filter((other) => other !== lang)
+  if (others.length === 0) return ''
+  return `\n  <nav class="languages" aria-label="Languages">${others
+    .map(
+      (other) =>
+        `<a href="${pathTo(lang, other)}" hreflang="${WORDS[other].htmlLang}" lang="${WORDS[other].htmlLang}">${escapeHtml(WORDS[other].otherName)}</a>`,
+    )
+    .join(' ')}</nav>`
+}
+
+/** The relative address of the page in `to` from the page in `from`. */
+export function pathTo(from, to) {
+  const up = from === 'en' ? '' : '../'
+  return `${up}${folderOf(to)}` || './'
+}
+
+/** The alternate-language links in the head, only where more than one language is published. */
+function alternates(lang, published) {
+  if (published.length < 2) return ''
+  return published
+    .map(
+      (other) =>
+        `\n<link rel="alternate" hreflang="${WORDS[other].htmlLang}" href="${pathTo(lang, other)}">`,
+    )
+    .join('')
+}
+
+/**
+ * The whole page in a language (English by default). `published` names the languages written to
+ * the site, so the page links only to pages that exist.
+ */
+export function renderPage(state, now, lang = 'en', published = PUBLISHED_LANGUAGES) {
+  const w = WORDS[lang]
+  const up = lang === 'en' ? '' : '../'
   const rows = shownRows(state)
-  const summary = summaryOf(state, rows)
+  const summary = summaryOf(state, rows, w)
   const history = state.status?.history ?? []
   const planned = state.status?.planned ?? []
   const days = lastDays(now)
@@ -327,13 +531,13 @@ export function renderPage(state, now) {
       const open = r.level === 'ok' ? '' : ' open'
       return `<li class="row level-${r.level}">
         <details${open}>
-          <summary><span class="row-name">${escapeHtml(ROW_NAMES[r.row])}</span><span class="row-level"><span class="dot-level" aria-hidden="true"></span>${escapeHtml(levelWord(r))}</span></summary>
+          <summary><span class="row-name">${escapeHtml(w.rows[r.row])}</span><span class="row-level"><span class="dot-level" aria-hidden="true"></span>${escapeHtml(levelWord(r, w))}</span></summary>
           <div class="row-body">
-            ${rowWords(r)
-              .map((w) => `<p>${escapeHtml(w)}</p>`)
+            ${rowWords(r, lang)
+              .map((text) => para(text, w, text === r.line))
               .join('')}
-            <h3>Last 90 days</h3>
-            ${dayBars(r.row, history, days)}
+            <h3>${escapeHtml(w.last90)}</h3>
+            ${dayBars(r.row, history, days, w)}
           </div>
         </details>
       </li>`
@@ -343,55 +547,51 @@ export function renderPage(state, now) {
     planned.length === 0
       ? ''
       : `<section aria-labelledby="planned-title">
-      <h2 id="planned-title">Planned maintenance</h2>
+      <h2 id="planned-title">${escapeHtml(w.planned)}</h2>
       <ul class="planned">${planned
-        .map(
-          (w) =>
-            `<li><p>${escapeHtml(windowText(w))}</p>${w.line ? `<p>${escapeHtml(w.line)}</p>` : ''}</li>`,
-        )
+        .map((win) => `<li>${para(windowText(win, w), w)}${win.line ? para(win.line, w, true) : ''}</li>`)
         .join('')}</ul>
     </section>`
   return `<!doctype html>
-<html lang="en-NZ">
+<html lang="${w.htmlLang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
-<title>KahaNest service status</title>
-<meta name="description" content="Whether KahaNest is working normally, and planned maintenance.">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
-<link rel="alternate" type="application/atom+xml" title="KahaNest service status" href="feed.xml">
+<title>${escapeHtml(w.title)}</title>
+<meta name="description" content="${escapeHtml(w.description)}">
+<link rel="icon" href="${up}favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="${up}style.css">
+<link rel="alternate" type="application/atom+xml" title="${escapeHtml(WORDS.en.title)}" href="${up}feed.xml">${alternates(lang, published)}
 </head>
 <body>
 <header class="top">
-  <a class="logo" href="https://kahanest.com/">${MARK}<span class="name">KahaNest</span></a>
+  <a class="logo" href="https://kahanest.com/">${MARK}<span class="name">KahaNest</span></a>${languageLinks(lang, published)}
 </header>
 <main>
-  <h1>Service status</h1>
+  <h1>${escapeHtml(w.heading)}</h1>
   <div class="summary level-${summary.level}" role="status">
     <p class="summary-title"><span class="dot-level" aria-hidden="true"></span>${escapeHtml(summary.title)}</p>
     ${summary.text ? `<p>${escapeHtml(summary.text)}</p>` : ''}
   </div>
-  <p class="checked">Last updated ${escapeHtml(nzTime(now.toISOString()))}, New Zealand time. We check every 5 minutes and update this page as soon as anything changes.</p>
+  <p class="checked">${escapeHtml(w.checked(w.time(now.toISOString())))}</p>
   ${plannedHtml}
   <section aria-labelledby="parts-title">
-    <h2 id="parts-title">Each part of KahaNest</h2>
-    <p class="hint">Open a part to see its last 90 days.</p>
+    <h2 id="parts-title">${escapeHtml(w.parts)}</h2>
+    <p class="hint">${escapeHtml(w.hint)}</p>
     <ul class="rows">
 ${rowHtml}
     </ul>
   </section>
   <section aria-labelledby="safe-title">
-    <h2 id="safe-title">Staying safe</h2>
-    <p>This page never asks you to sign in, or for a code or password. If a page or message says it's our status page and asks for one, it isn't us.</p>
-    <p>Your own banks' connections are shown in the KahaNest app.</p>
+    <h2 id="safe-title">${escapeHtml(w.safeTitle)}</h2>
+    ${w.safe.map((text) => `<p>${escapeHtml(text)}</p>`).join('\n    ')}
   </section>
 </main>
 <footer>
-  <p><a href="feed.xml">Atom feed</a> · <a href="status.json">JSON</a> · <a href="https://kahanest.com/">kahanest.com</a></p>
+  <p><a href="${up}feed.xml">${escapeHtml(w.feed)}</a> · <a href="${up}status.json">JSON</a> · <a href="https://kahanest.com/">kahanest.com</a></p>
 </footer>
 </body>
 </html>

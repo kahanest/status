@@ -11,3 +11,5 @@ The public KahaNest status page. Read README.md first.
   A change there changes this in the same piece of work.
 - Run `node --test test/*.test.mjs` before pushing. No dependencies.
 - Actions are pinned to a commit.
+- A language is published only once it is reviewed: add it to `PUBLISHED_LANGUAGES` then, never
+  before. A new fixed word goes into every language in `WORDS` (the test checks the keys).
