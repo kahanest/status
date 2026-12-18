@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  ENVIRONMENTS,
   FAILURES_BEFORE_UNSURE,
+  environmentOf,
   REPUBLISH_MS,
   fingerprint,
   lastDays,
@@ -225,4 +227,26 @@ test('the French page: its own words, French formats, staff lines marked English
   // With both published, English links to French.
   const english = renderPage(nextState(null, { ok: true, status }), NOW, 'en', ['en', 'fr'])
   assert.match(english, /<a href="fr\/" hreflang="fr" lang="fr">Français<\/a>/)
+})
+
+test('a test site carries the TEST mark, its line and noindex; production carries none', () => {
+  assert.deepEqual(ENVIRONMENTS, ['production', 'test'])
+  assert.equal(environmentOf(undefined), 'production')
+  assert.throws(() => environmentOf('staging'))
+  const state = nextState(null, { ok: true, status: readStatus(answer()) })
+  const prod = renderPage(state, NOW)
+  assert.equal(prod.includes('env-mark'), false)
+  assert.equal(prod.includes('noindex'), false)
+  assert.equal(prod.includes(WORDS.en.testNote), false)
+  for (const lang of LANGUAGES) {
+    const page = renderPage(state, NOW, lang, PUBLISHED_LANGUAGES, 'test')
+    assert.ok(page.includes('<span class="env-mark">TEST</span>'))
+    assert.ok(page.includes(WORDS[lang].testNote.replace('’', '&#39;').slice(0, 10)))
+    assert.ok(page.includes('<meta name="robots" content="noindex, nofollow">'))
+    assert.ok(page.includes(`<title>TEST: `))
+    assert.equal(/<script/i.test(page), false)
+  }
+  assert.ok(renderAtom(state, NOW, 'https://status.test.kahanest.com', 'test').includes('<title>TEST: KahaNest'))
+  assert.equal(JSON.parse(renderJson(state, NOW, 'test')).environment, 'test')
+  assert.equal(JSON.parse(renderJson(state, NOW)).environment, 'production')
 })

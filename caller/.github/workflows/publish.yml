@@ -1,0 +1,50 @@
+# Every 5 minutes: KahaNest's test status site, status.test.kahanest.com. The code and the steps
+# live in kahanest/status-prd (its .github/workflows/site.yml, the same production runs), so this
+# repository holds only this file, its README and the weekly keep-alive. It reads test's database
+# with test's publishable key, which is public by design: it opens only what anyone may call.
+name: Publish test status
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+    - cron: '17 15 * * 0' # Monday 4:17 am NZ: the weekly keep-alive
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  site:
+    # Our own shared workflow, followed at main on purpose so test always runs what production
+    # runs; third-party actions inside it are pinned to a commit.
+    uses: kahanest/status-prd/.github/workflows/site.yml@main
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    with:
+      environment: test
+      status_url: https://mlburyixowbikhxkuemd.supabase.co
+      status_key: sb_publishable_YdWKWnG0RBtNSfkpyQqQGg_Qewh3K3W
+      site_url: https://status.test.kahanest.com
+
+  keep-alive:
+    if: github.event.schedule == '17 15 * * 0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          date -u +%Y-%m-%d > keep-alive.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add keep-alive.txt
+          git commit -m 'chore: weekly keep-alive' || exit 0
+          git push

@@ -3,6 +3,12 @@
 The public page at [status.kahanest.com](https://status.kahanest.com): whether each part of
 KahaNest is working normally, planned maintenance and the last 90 days.
 
+Test has its own copy at [status.test.kahanest.com](https://status.test.kahanest.com), marked TEST
+and not indexed, published from the public repository kahanest/status-test (Stuart, 18 Dec 2026).
+Both are built by the same shared workflow, `.github/workflows/site.yml`, from this repository's
+code: production calls it from `publish.yml`, test from its own `publish.yml` (a copy is kept in
+`caller/`). So test always runs what production runs.
+
 It is made every 5 minutes by `.github/workflows/publish.yml` from what the KahaNest database's
 `public_service_status()` answers to anyone (migrations 185 and 187 in the main repository), read
 with the production publishable key. That key is public by design: the app ships it too, and it
@@ -36,8 +42,8 @@ English is at `/`. The page's fixed words are kept per language in `WORDS` (`src
 a line our team wrote is shown as written, in English, marked `lang="en-NZ"`. French (`WORDS.fr`,
 France style, `1er déc.`, 24-hour times, a narrow space before `:`) is Claude's unreviewed draft
 (journey J47 in the main repository): it is drawn and tested, but written to the site at `/fr/`
-only once `PUBLISHED_LANGUAGES` names it, after the accredited translator's review. This page has
-no test copy, so a draft never goes on it.
+only once `PUBLISHED_LANGUAGES` names it, after the accredited translator's review. Neither
+site, production or test, ever shows a draft language.
 
 ## Checks
 

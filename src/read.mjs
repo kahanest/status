@@ -4,12 +4,14 @@
 //
 // Environment: STATUS_URL (the database's address), STATUS_KEY (its publishable key, public by
 // design: it opens only what anyone may call), PREVIOUS_URL (the published status.json, may be
-// unreachable on the first run), SITE_URL (for the feed's links), GITHUB_OUTPUT (set by Actions).
+// unreachable on the first run), SITE_URL (for the feed's links), STATUS_ENV (production, the
+// default, or test), GITHUB_OUTPUT (set by Actions).
 
 import { appendFile, copyFile, mkdir, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import {
+  environmentOf,
   folderOf,
   nextState,
   PUBLISHED_LANGUAGES,
@@ -54,19 +56,21 @@ async function readNow(baseUrl, key) {
   }
 }
 
-async function copyAssets(out) {
+async function copyAssets(out, env) {
   await mkdir(join(out, 'fonts'), { recursive: true })
   for (const file of await readdir('assets/fonts')) {
     await copyFile(join('assets/fonts', file), join(out, 'fonts', file))
   }
   await copyFile('assets/style.css', join(out, 'style.css'))
   await copyFile('assets/favicon.svg', join(out, 'favicon.svg'))
-  await copyFile('assets/robots.txt', join(out, 'robots.txt'))
+  // A test site asks every crawler to keep out (ADR 0015 in the main repository).
+  await copyFile(env === 'test' ? 'assets/robots-test.txt' : 'assets/robots.txt', join(out, 'robots.txt'))
 }
 
 async function main() {
   const out = process.argv[2] ?? '_site'
-  const { STATUS_URL, STATUS_KEY, PREVIOUS_URL, SITE_URL, GITHUB_OUTPUT } = process.env
+  const { STATUS_URL, STATUS_KEY, PREVIOUS_URL, SITE_URL, STATUS_ENV, GITHUB_OUTPUT } = process.env
+  const env = environmentOf(STATUS_ENV)
   if (!STATUS_URL || !STATUS_KEY) throw new Error('STATUS_URL and STATUS_KEY are needed')
   const now = new Date()
   const previousJson = await readPrevious(PREVIOUS_URL)
@@ -77,15 +81,15 @@ async function main() {
   const state = nextState(previous, read)
   const publish = shouldPublish(previousJson, state, now)
   await mkdir(out, { recursive: true })
-  await copyAssets(out)
+  await copyAssets(out, env)
   // English at the root; each other published language in its own folder (journey J47).
   for (const lang of PUBLISHED_LANGUAGES) {
     const folder = join(out, folderOf(lang))
     await mkdir(folder, { recursive: true })
-    await writeFile(join(folder, 'index.html'), renderPage(state, now, lang))
+    await writeFile(join(folder, 'index.html'), renderPage(state, now, lang, PUBLISHED_LANGUAGES, env))
   }
-  await writeFile(join(out, 'status.json'), renderJson(state, now))
-  await writeFile(join(out, 'feed.xml'), renderAtom(state, now, SITE_URL ?? 'https://status.kahanest.com'))
+  await writeFile(join(out, 'status.json'), renderJson(state, now, env))
+  await writeFile(join(out, 'feed.xml'), renderAtom(state, now, SITE_URL ?? 'https://status.kahanest.com', env))
   console.log(
     `read ${read.ok ? 'ok' : 'failed'}, failures ${state.failures}, unsure ${state.unsure}, publish ${publish}`,
   )
