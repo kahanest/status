@@ -174,6 +174,21 @@ function escapeHtml(text) {
  * site. French is Claude's unreviewed draft (Stuart, 11 Dec 2026, F1): this page has no test
  * copy, so it is published only once the accredited translator has reviewed it (F6).
  */
+/**
+ * Which KahaNest environment a site shows: production at status.kahanest.com, test at
+ * status.test.kahanest.com (Stuart, 18 Dec 2026). A test page carries the TEST mark, the same as
+ * the test app's icons, a line saying nothing on it is real, and asks not to be indexed (ADR 0015
+ * in the main repository: a non-production host carries its environment's name and noindex).
+ */
+export const ENVIRONMENTS = ['production', 'test']
+
+/** The environment named, or an error: a site is never drawn for one we don't know. */
+export function environmentOf(value) {
+  const env = value ?? 'production'
+  if (!ENVIRONMENTS.includes(env)) throw new Error(`Unknown environment: ${env}`)
+  return env
+}
+
 export const LANGUAGES = ['en', 'fr']
 
 /** The languages written to the site: English at /, each other at /<code>/. */
@@ -321,6 +336,8 @@ export const WORDS = {
     ],
     feed: 'Atom feed',
     otherName: 'English',
+    testMark: 'TEST',
+    testNote: 'The test system. Nothing here is about real customers or real money.',
   },
   fr: {
     htmlLang: 'fr',
@@ -383,6 +400,8 @@ export const WORDS = {
     ],
     feed: 'Flux Atom',
     otherName: 'Français',
+    testMark: 'TEST',
+    testNote: 'Le système de test. Rien ici ne concerne de vrais clients ni de l’argent réel.',
   },
 }
 
@@ -518,8 +537,15 @@ function alternates(lang, published) {
  * The whole page in a language (English by default). `published` names the languages written to
  * the site, so the page links only to pages that exist.
  */
-export function renderPage(state, now, lang = 'en', published = PUBLISHED_LANGUAGES) {
+export function renderPage(
+  state,
+  now,
+  lang = 'en',
+  published = PUBLISHED_LANGUAGES,
+  env = 'production',
+) {
   const w = WORDS[lang]
+  const test = environmentOf(env) === 'test'
   const up = lang === 'en' ? '' : '../'
   const rows = shownRows(state)
   const summary = summaryOf(state, rows, w)
@@ -560,7 +586,7 @@ export function renderPage(state, now, lang = 'en', published = PUBLISHED_LANGUA
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
-<title>${escapeHtml(w.title)}</title>
+<title>${escapeHtml(test ? `${w.testMark}: ${w.title}` : w.title)}</title>${test ? '\n<meta name="robots" content="noindex, nofollow">' : ''}
 <meta name="description" content="${escapeHtml(w.description)}">
 <link rel="icon" href="${up}favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${up}style.css">
@@ -568,10 +594,11 @@ export function renderPage(state, now, lang = 'en', published = PUBLISHED_LANGUA
 </head>
 <body>
 <header class="top">
-  <a class="logo" href="https://kahanest.com/">${MARK}<span class="name">KahaNest</span></a>${languageLinks(lang, published)}
+  <a class="logo" href="https://kahanest.com/">${MARK}<span class="name">KahaNest</span></a>${test ? `<span class="env-mark">${escapeHtml(w.testMark)}</span>` : ''}${languageLinks(lang, published)}
 </header>
 <main>
   <h1>${escapeHtml(w.heading)}</h1>
+  ${test ? `<p class="env-note">${escapeHtml(w.testNote)}</p>` : ''}
   <div class="summary level-${summary.level}" role="status">
     <p class="summary-title"><span class="dot-level" aria-hidden="true"></span>${escapeHtml(summary.title)}</p>
     ${summary.text ? `<p>${escapeHtml(summary.text)}</p>` : ''}
@@ -599,10 +626,11 @@ ${rowHtml}
 }
 
 /** The JSON copy, which the next run also reads back as its previous state. */
-export function renderJson(state, now) {
+export function renderJson(state, now, env = 'production') {
   return `${JSON.stringify(
     {
       version: 1,
+      environment: environmentOf(env),
       updatedAt: now.toISOString(),
       unsure: state.unsure,
       failures: state.failures,
@@ -622,7 +650,8 @@ export function renderJson(state, now) {
 }
 
 /** The Atom feed: each part not working normally and each planned window, by when it began. */
-export function renderAtom(state, now, siteUrl) {
+export function renderAtom(state, now, siteUrl, env = 'production') {
+  const test = environmentOf(env) === 'test'
   const base = siteUrl.replace(/\/$/, '')
   const entries = []
   for (const r of shownRows(state)) {
@@ -646,7 +675,7 @@ export function renderAtom(state, now, siteUrl) {
   const updated = entries.reduce((u, e) => (e.updated > u ? e.updated : u), '1970-01-01T00:00:00.000Z')
   return `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
-  <title>KahaNest service status</title>
+  <title>${test ? 'TEST: ' : ''}KahaNest service status</title>
   <id>${escapeHtml(base)}/</id>
   <link href="${escapeHtml(base)}/"/>
   <link rel="self" href="${escapeHtml(base)}/feed.xml"/>

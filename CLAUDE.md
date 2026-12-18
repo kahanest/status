@@ -13,3 +13,6 @@ The public KahaNest status page. Read README.md first.
 - Actions are pinned to a commit.
 - A language is published only once it is reviewed: add it to `PUBLISHED_LANGUAGES` then, never
   before. A new fixed word goes into every language in `WORDS` (the test checks the keys).
+- One shared workflow builds every environment's site (`.github/workflows/site.yml`): production
+  from `publish.yml` here, test from kahanest/status-test (its copy is in `caller/`). A test site
+  carries the TEST mark, its line and noindex (`environmentOf()`); never give it a draft language.

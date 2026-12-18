@@ -1,0 +1,79 @@
+# The status site for one KahaNest environment, shared by every environment (Stuart, 18 Dec 2026):
+# production calls it from publish.yml here, test from kahanest/status-test (caller/README.md). It
+# checks out this repository's code at main, whichever repository calls it, so there is one copy
+# of the code and of these steps. It reads public_service_status() on the environment's database
+# with its publishable key (public by design: it opens only what anyone may call), builds the
+# page, and deploys it to the caller's GitHub Pages only when something changed or the last deploy
+# is 30 minutes old. The last published status.json is the previous state, so nothing is
+# committed on each run. The caller grants pages: write and id-token: write.
+name: Status site
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: production or test
+        type: string
+        required: true
+      status_url:
+        description: The environment's database address
+        type: string
+        required: true
+      status_key:
+        description: The environment's publishable key (public by design)
+        type: string
+        required: true
+      site_url:
+        description: The site's own address, for the feed's links
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.read.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: kahanest/status-prd
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: node --test test/*.test.mjs
+      - id: pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - id: read
+        env:
+          STATUS_ENV: ${{ inputs.environment }}
+          STATUS_URL: ${{ inputs.status_url }}
+          STATUS_KEY: ${{ inputs.status_key }}
+          SITE_URL: ${{ inputs.site_url }}
+          PREVIOUS_URL: ${{ steps.pages.outputs.base_url }}/status.json
+        run: node src/read.mjs _site
+      - if: steps.read.outputs.publish == 'true' || github.event_name != 'schedule'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.publish == 'true' || github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

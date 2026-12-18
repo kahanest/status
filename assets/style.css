@@ -349,3 +349,19 @@ details[open] .row-level::after {
 summary {
   list-style: none;
 }
+
+/* A test site's mark, the same TEST pill as the test app's icons (ADR 0015 in the main repository). */
+.env-mark {
+  margin-right: auto;
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  background: var(--color-text);
+  color: var(--color-bg);
+  font: 700 0.8125rem/1.25rem Rubik, sans-serif;
+  letter-spacing: 0.06em;
+}
+
+.env-note {
+  color: var(--color-text-muted);
+  margin-top: -0.25rem;
+}
